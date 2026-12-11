@@ -1,0 +1,156 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Unit tests
+        run: cargo test
+
+      - name: Build the emulator
+        run: cargo build --release
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: SDK smokes (Node.js and .NET)
+        run: |
+          BUSRIDER_EMULATOR_PORT=5692 ./target/release/busrider-emulator &
+          sleep 1
+          (cd tests/sdk-smoke/node && npm ci && node smoke.mjs && node admin.mjs && node persistence.mjs && node auth.mjs && node tls.mjs)
+          (cd tests/sdk-smoke/dotnet && dotnet run -c Release)
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build the image for every platform
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Load the image for this runner
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: busrider-emulator:ci
+          cache-from: type=gha
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: SDK smokes against the container
+        run: |
+          docker network create busrider
+          docker run -d --name emulator --network busrider --network-alias busrider-emulator \
+            -p 127.0.0.1:5692:5682 -v emulator-data:/data -e BUSRIDER_EMULATOR_QUEUES=kept busrider-emulator:ci
+          for _ in $(seq 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' emulator)" = healthy ] && break; sleep 1; done
+          test "$(docker inspect -f '{{.State.Health.Status}}' emulator)" = healthy
+          # The smokes that start their own emulator run the image's static binary.
+          docker cp emulator:/usr/local/bin/busrider-emulator "$RUNNER_TEMP/busrider-emulator"
+          export EMULATOR_BIN="$RUNNER_TEMP/busrider-emulator"
+          (cd tests/sdk-smoke/node && npm ci && node smoke.mjs && node admin.mjs && node persistence.mjs && node auth.mjs && node tls.mjs)
+          (cd tests/sdk-smoke/dotnet && dotnet run -c Release)
+
+      - name: Another container reaches it by its name
+        run: |
+          docker run --rm --network busrider -v "$PWD/tests/sdk-smoke/node:/smoke:ro" -w /smoke \
+            -e SMOKE_CONNECTION="Endpoint=sb://busrider-emulator:5682;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true" \
+            node:22-alpine node smoke.mjs
+
+      - name: docker stop saves the broker, the next start loads it
+        run: |
+          start=$(date +%s)
+          docker stop emulator
+          test $(( $(date +%s) - start )) -lt 5 || { echo "docker stop waited: SIGTERM was not handled"; exit 1; }
+          test "$(docker inspect -f '{{.State.ExitCode}}' emulator)" = 0
+          docker start emulator
+          for _ in $(seq 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' emulator)" = healthy ] && break; sleep 1; done
+          test "$(docker inspect -f '{{.State.Health.Status}}' emulator)" = healthy
+          docker logs emulator 2>&1 | grep 'stopping (SIGTERM)'
+          docker logs emulator 2>&1 | grep -E 'loaded [1-9][0-9]* queue'
+
+  # On a version tag (v0.5.0, matching Cargo.toml) once the repository variable PUBLISH_IMAGE
+  # is `true`: ghcr.io/<owner>/busrider-emulator:0.5.0, :0.5 and :latest, for amd64 and arm64.
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v') && vars.PUBLISH_IMAGE == 'true'
+    needs: [test, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The tag is the crate's version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME, Cargo.toml $version"; exit 1; }
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/busrider-emulator
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+          labels: |
+            org.opencontainers.image.title=busrider-emulator
+            org.opencontainers.image.licenses=MIT OR Apache-2.0
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          cache-from: type=gha
+          provenance: mode=max
+          sbom: true

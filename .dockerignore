@@ -1,0 +1,5 @@
+# The image needs the crate's sources only.
+*
+!Cargo.toml
+!Cargo.lock
+!src/

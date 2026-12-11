@@ -1,0 +1,17 @@
+# The emulator built from this repository: `docker compose up -d --build`.
+# On this computer: Endpoint=sb://127.0.0.1:5682;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true
+services:
+  busrider-emulator:
+    build: .
+    image: busrider-emulator:local
+    ports:
+      # Loopback only: the emulator's key is public.
+      - "127.0.0.1:5682:5682"
+    volumes:
+      - busrider-data:/data
+    environment:
+      BUSRIDER_EMULATOR_QUEUES: ""
+      BUSRIDER_EMULATOR_TOPICS: ""
+
+volumes:
+  busrider-data:

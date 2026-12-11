@@ -1,0 +1,4 @@
+/target
+node_modules/
+tests/sdk-smoke/dotnet/bin/
+tests/sdk-smoke/dotnet/obj/

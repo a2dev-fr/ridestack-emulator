@@ -1,0 +1,14 @@
+{
+  "name": "busrider-emulator-sdk-smoke-node",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end test: the official JavaScript Azure Service Bus SDK against the emulator.",
+  "scripts": {
+    "smoke": "node smoke.mjs"
+  },
+  "dependencies": {
+    "@azure/service-bus": "7.9.5",
+    "long": "^5.2.3",
+    "ws": "8.18.0"
+  }
+}
