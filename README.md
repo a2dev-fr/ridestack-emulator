@@ -227,6 +227,10 @@ cd tests/sdk-smoke/dotnet && dotnet run
 
 The smokes run the same steps with each SDK: send and peek, batches, receive and complete, abandon, dead-letter, receive-and-delete, timed receive on an empty queue, lock renewal, a 200 KB message; then the management API: entities with settings, conflicts and missing entities, runtime counts, updates and disabled entities, paged listings, forwarding (and clearing it as Ridestack does), topics fanning out to filtered subscriptions, rules, and a sender that outlives its queue; scheduled and deferred messages, rule actions, and sessions (named and next available, a locked session refused, state, renewal, waiting and timing out). The .NET smoke also deletes messages in batches, calling the SDK's internal methods by reflection until 7.22 makes them public. `persistence.mjs` fills an emulator, kills it, starts it again and checks what came back. `SMOKE_CONNECTION` points them at another emulator, `EMULATOR_BIN` the ones that start their own at another binary. [CI](.github/workflows/ci.yml) runs all of it on every push, then again against the Docker image.
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Every commit carries a `Signed-off-by` line (the [DCO](DCO)).
+
 ## License
 
 Licensed under either of

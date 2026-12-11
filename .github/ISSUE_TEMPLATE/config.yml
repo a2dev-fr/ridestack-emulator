@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/a2dev-fr/ridestack-emulator/security/advisories/new
+    about: Privately, never in a public issue.
+  - name: Something in the Ridestack app
+    url: https://github.com/a2dev-fr/ridestack/issues
+    about: The app's own issues are in its repository.
