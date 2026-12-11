@@ -1,0 +1,40 @@
+# The Developer Certificate of Origin (CONTRIBUTING.md, DCO): every commit of a pull request
+# carries a Signed-off-by line with its author's email. Merge commits and Dependabot's commits
+# are left out. Commits are read with git, never through ${{ }} expressions, so a commit
+# message can't reach the shell as code.
+name: DCO
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dco:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Every commit is signed off by its author
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          missing=0
+          for sha in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            email=$(git log -1 --format='%ae' "$sha")
+            case "$email" in
+              *'dependabot[bot]@users.noreply.github.com') continue ;;
+            esac
+            signoffs=$(git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$sha")
+            if [[ "${signoffs,,}" == *"<${email,,}>"* ]]; then
+              continue
+            fi
+            echo "::error::$(git log -1 --format='%h %s' "$sha"): no Signed-off-by line with $email (git commit --amend -s, or git rebase --signoff, see CONTRIBUTING.md)."
+            missing=1
+          done
+          exit "$missing"

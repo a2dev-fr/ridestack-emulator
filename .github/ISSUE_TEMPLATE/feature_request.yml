@@ -1,0 +1,16 @@
+name: Idea
+description: Something of Azure Service Bus the emulator doesn't do yet, or a way to make it better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need
+      description: What you are trying to do, and what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How it could work. A link to Microsoft's documentation helps.
